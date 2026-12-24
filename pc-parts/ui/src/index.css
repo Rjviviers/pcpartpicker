@@ -1,0 +1,20 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root { color-scheme: light; --background: 240 8% 95%; --foreground: 240 6% 10%; --card: 0 0% 100%; --primary: 29 100% 32%; --card-foreground: 240 6% 10%; --primary-foreground: 0 0% 100%; --secondary: 240 8% 92%; --secondary-foreground: 240 6% 10%; --muted: 240 8% 92%; --muted-foreground: 240 5% 36%; --accent: 240 8% 92%; --accent-foreground: 240 6% 10%; --border: 240 7% 82%; --input: 240 7% 82%; --ring: 29 100% 32%; --good: 146 74% 25%; --warn: 36 100% 25%; --bad: 5 72% 37%; --radius: 0.375rem; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --background: 240 8% 5%; --foreground: 0 0% 98%; --card: 240 5% 11%; --primary: 33 100% 59%; --card-foreground: 0 0% 98%; --primary-foreground: 39 100% 5%; --secondary: 240 5% 16%; --secondary-foreground: 0 0% 98%; --muted: 240 5% 16%; --muted-foreground: 240 6% 67%; --accent: 240 5% 16%; --accent-foreground: 0 0% 98%; --border: 240 6% 25%; --input: 240 6% 25%; --ring: 33 100% 59%; --good: 142 69% 58%; --warn: 39 96% 64%; --bad: 7 100% 78%; }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Segoe UI", system-ui, sans-serif;
+  }
+}

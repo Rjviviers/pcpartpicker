@@ -4,6 +4,7 @@ Anything the text doesn't say stays unknown and is reported as "check", never as
 """
 import re
 import unicodedata
+from functools import lru_cache
 
 CHIPSETS = {
     "AM4": "A320 B350 X370 B450 X470 A520 B550 X570",
@@ -18,7 +19,7 @@ CHIPSETS = {
 }
 CHIP_SOCKET = {c: s for s, cs in CHIPSETS.items() for c in cs.split()}
 CHIP_RE = re.compile(r"(?<![A-Z0-9])(" + "|".join(CHIP_SOCKET) + r")(?!\d)", re.I)
-SOCKET_DDR = {"AM4": 4, "AM5": 5, "LGA1200": 4, "LGA1851": 5, "LGA1155": 3,
+SOCKET_DDR = {"AM4": 4, "AM5": 5, "LGA1200": 4, "LGA1851": 5, "LGA1155": 3, "LGA1150": 3,
               "LGA1151 (8th/9th gen)": 4}
 INTEL_GEN = {2: "LGA1155", 3: "LGA1155", 4: "LGA1150",
              6: "LGA1151 (6th/7th gen)", 7: "LGA1151 (6th/7th gen)",
@@ -41,10 +42,25 @@ GPU_WATTS = {
            "5600XT": 150, "5500XT": 130, "590": 225, "580": 185, "570": 150, "480": 150, "470": 120},
     "ARC": {"B580": 190, "B570": 150, "A770": 225, "A750": 225, "A580": 185, "A380": 75, "A310": 75},
 }
+# Graphics memory in GB, only for models that were sold with one size
+GPU_VRAM = {f"{family} {model}": gb for gb, families in {
+    4: {"GTX": "1650 1650SUPER 1050TI", "RX": "6400", "ARC": "A310"},
+    6: {"GTX": "1660 1660TI 1660SUPER", "RX": "5600XT", "ARC": "A380"},
+    8: {"RTX": "5060 5050 4060 3070 3070TI 3060TI 2080 2080SUPER 2070 2070SUPER 2060SUPER",
+        "GTX": "1080 1070 1070TI", "RX": "7600 6650XT 6600XT 6600 5700XT 5700", "ARC": "A750 A580"},
+    10: {"RX": "6700", "ARC": "B570"},
+    11: {"RTX": "2080TI", "GTX": "1080TI"},
+    12: {"RTX": "5070 4070 4070SUPER 4070TI 3080TI", "RX": "7700XT 6750XT 6700XT", "ARC": "B580"},
+    16: {"RTX": "5080 5070TI 4080 4080SUPER 4070TISUPER",
+         "RX": "9070XT 9070 7900GRE 7800XT 7600XT 6950XT 6900XT 6800XT 6800"},
+    20: {"RX": "7900XT"}, 24: {"RTX": "4090 3090 3090TI", "RX": "7900XTX"}, 32: {"RTX": "5090"},
+}.items() for family, models in families.items() for model in models.split()}
+GPU_BRAND = {"RTX": "NVIDIA", "GTX": "NVIDIA", "RX": "AMD", "ARC": "Intel"}
 ACCESSORY = re.compile(r"\b(brackets?|backplates?|io shield|extension|waterblock|adapter|adaptor|"
                        r"controller|mining rig|cable kit|dock|enclosure)\b", re.I)
 FAN_ONLY = re.compile(r"\bfans?\b|\bLL1[24]0\b|\bQL ?120\b|\bSP120\b", re.I)
 COOLER = re.compile(r"\bcooler\b|\baio\b|\bliquid\b|\bnh-|\bkraken\b|\bh\d{2,3}i\b|\bfreezer\b", re.I)
+LIQUID = re.compile(r"\baio\b|\bliquid\b|coreliquid|\bkraken\b|\bh\d{2,3}i\b|\bml\d{3}\b|all-in-one", re.I)
 
 
 def clean(text):
@@ -129,7 +145,33 @@ def memory(text):
         s["laptop"] = True
     if re.search(r"\b(lr|r)dimm|\becc\b", text, re.I):
         s["server"] = True
+    kits = [(int(a), int(b)) for a, b in re.findall(r"(?<!\d)(\d{1,2})\s*[x*×]\s*(\d{1,3})\s*gb?\b", text, re.I)] or \
+        [(int(a), int(b)) for a, b in re.findall(r"(?<!\d)(\d{1,3})\s*gb\s*[x*×]\s*(\d{1,2})\b", text, re.I)]
+    one = re.search(r"(?<!\d)(\d{1,3})\s*gb\b", text, re.I)
+    if kits or one:
+        s["gb"] = sum(a * b for a, b in kits) or int(one[1])
+    for pattern in (r"(?<!\d)(\d{3,4})\s*(?:mhz?|mt/?s)", r"\b(?:ddr[2-5]L?|pc[45]|F[45])[\s-]*(\d{3,4})(?!\d|\s*[gm]b)",
+                    r"(?<!\d)(\d{4})\s*ddr[2-5]"):
+        m = re.search(pattern, text, re.I)
+        if m and 800 <= int(m[1]) < 10000:
+            s["speed"] = int(m[1])
+            break
     return s
+
+
+def gpu_name(family, model):
+    name = re.sub(r"(TI|SUPER|XTX|XT|GRE)", r" \1", model).replace("TI", "Ti").replace("SUPER", "Super")
+    return f"{'Arc' if family == 'ARC' else family} {name}"
+
+
+GPU_NAMES = {gpu_name(f, m): w for f, models in GPU_WATTS.items() for m, w in models.items()}
+
+
+def gpu_specs(family, model, text):
+    s = {"watts": GPU_WATTS[family][model], "model": gpu_name(family, model), "brand": GPU_BRAND[family]}
+    m = re.search(r"(?<!\d)(2|3|4|6|8|10|11|12|16|20|24|32) ?G(?:B|IG)?(?![A-Z])", text)
+    vram = GPU_VRAM.get(f"{family} {model}") or (m and int(m[1]))
+    return {**s, "vram": vram} if vram else s
 
 
 def gpu(text):
@@ -138,19 +180,29 @@ def gpu(text):
         m = re.search(start + r" ?([AB]?\d{3,4}) ?(TI SUPER|TI|SUPER|XTX|XT|GRE)?", t)
         if m:
             model = m[1] + (m[2] or "").replace(" ", "")
-            watts = GPU_WATTS[family].get(model)
-            return {"watts": watts, "model": f"{family} {model}"} if watts else {}
+            return gpu_specs(family, model, t) if model in GPU_WATTS[family] else {}
     # sellers sometimes leave out RTX or RX
     for m in re.finditer(r"\b(\d{4}) ?(TI SUPER|TI|SUPER|XTX|XT|GRE)?\b", t):
         for family, models in GPU_WATTS.items():
             model = m[1] + (m[2] or "").replace(" ", "")
             if model in models:
-                return {"watts": models[model], "model": f"{family} {model}"}
+                return gpu_specs(family, model, t)
     return {}
 
 
 def storage(text):
-    return {"sas": True} if re.search(r"\bSAS\b", text) and not re.search(r"\bSATA\b", text) else {}
+    s = {"sas": True} if re.search(r"\bSAS\b", text) and not re.search(r"\bSATA\b", text) else {}
+    if re.search(r"nvme|pcie|\bSN\d{3}", text, re.I):
+        s["kind"] = "NVMe SSD"
+    elif re.search(r"\bssd", text, re.I):
+        s["kind"] = "SATA SSD" if re.search(r"\bsata\b|2\.5", text, re.I) else "SSD"
+    elif re.search(r"\bhdd|hard drive|3\.5\"", text, re.I):
+        s["kind"] = "Hard drive"
+    sizes = {round(float(n) * (1000 if u.lower() == "t" else 1))
+             for n, u in re.findall(r"(?<![\d.])(\d{1,4}(?:\.\d+)?)\s*([tg])b\b", text, re.I)}
+    if len(sizes) == 1:  # several sizes means several drives, so the price is for an unknown one
+        s["gb"] = sizes.pop()
+    return s
 
 
 def psu(text):
@@ -182,6 +234,10 @@ def cooling(text):
     if not COOLER.search(text):
         if FAN_ONLY.search(text):
             s["accessory"] = True
+    if LIQUID.search(text):
+        s["kind"] = "Liquid"
+    elif re.search(r"\bcooler\b(?! ?master)|\bnh-|\bwraith\b|cooler.*\btower\b|master v\d", text, re.I):
+        s["kind"] = "Air"
     names = set()
     if re.search(r"\bam4\b", text, re.I):
         names |= {"AM4", "AM5"} if not re.search(r"\bam3\b", text, re.I) else {"AM4"}
@@ -200,12 +256,17 @@ READERS = {"CPU": cpu, "Motherboard": board, "Memory": memory, "GPU": gpu,
 
 
 def specs(row):
-    reader = READERS.get(row["type"])
+    return _specs(row["type"], row["item"], row["title"], row.get("condition", ""))
+
+
+@lru_cache(maxsize=4096)
+def _specs(kind, item, title, condition):
+    reader = READERS.get(kind)
     if not reader:
         return {}
-    item, title = clean(row["item"]), clean(row["title"])
+    item, title = clean(item), clean(title)
     s = reader(item)
-    if row["type"] not in ("Cooling",):  # the post title often adds what the item leaves out
+    if kind != "Cooling":  # the post title often adds what the item leaves out
         s = {**reader(item + " | " + title), **s}
     else:
         s = {**reader(title), **s} if not s else s
@@ -213,7 +274,7 @@ def specs(row):
     if ACCESSORY.search(main):
         s["accessory"] = True
     if re.search(r"(?<!not )(?<!nothing )\bfaulty\b|(?<!my )\bbroken\b|\bnot working\b|\bfor (parts|spares)\b",
-                 f"{item} {title} {row.get('condition', '')}", re.I):
+                 f"{item} {title} {condition}", re.I):
         s["faulty"] = True
     return s
 
@@ -327,6 +388,103 @@ def check(parts):
             if c is not None and "Cooling" not in pick:
                 say("todo", "Add a CPU cooler unless the CPU comes with one.")
     return out
+
+
+SOLD = re.compile(r"[(\[]\s*sold\s*[)\]]|^\W*sold\b(?! as)|[-–|:]\s*sold\W*$", re.I)
+
+
+def meets(row, wants):
+    """Compare a listing with the requirements: ("yes" | "check" | "no", reasons)."""
+    s, kind, no, ask = specs(row), row["type"], [], []
+
+    def need(key, ok, miss, unknown):
+        if key not in s:
+            ask.append(unknown)
+        elif not ok(s[key]):
+            no.append(miss)
+
+    if s.get("faulty"):
+        no.append("The seller describes this as faulty.")
+    if s.get("accessory"):
+        no.append("This looks like an accessory or a laptop part.")
+    if s.get("laptop") or s.get("server") or s.get("sas"):
+        no.append("This is not for a normal desktop PC.")
+    if SOLD.search(row["item"]) or SOLD.search(row["title"]):
+        no.append("The seller marked this as sold.")
+    cap = wants.get("max", {}).get(kind)
+    if cap is not None:
+        if row.get("price") is None:
+            ask.append("The post has no clear price.")
+        elif row["price"] > cap:
+            no.append("Over your price limit.")
+    socket, card = wants.get("socket"), wants.get("gpu")
+    ddr = wants.get("ddr") or SOCKET_DDR.get(socket)
+
+    if kind in ("CPU", "Motherboard"):
+        need("socket", lambda v: not socket or v == socket, f"Not {socket}.", "The post doesn't say the socket.")
+    if kind == "CPU" and card == "none":
+        need("graphics", bool, "No built-in graphics.", "The post doesn't say if it has built-in graphics.")
+    if kind == "Memory" or kind == "Motherboard" and ddr:
+        need("ddr", lambda v: not ddr or v == ddr, f"Not DDR{ddr}.", "The post doesn't say the memory type.")
+    if kind == "Memory":
+        for key, unit in (("gb", "GB"), ("speed", "MHz")):
+            least = wants.get("ram_" + key)
+            if least:
+                need(key, lambda v: v >= least, f"Less than {least} {unit}.",
+                     "The post doesn't say the " + ("size." if key == "gb" else "speed."))
+    if kind == "GPU":
+        if card == "none":
+            no.append("You chose no graphics card.")
+        elif card in GPU_BRAND.values():
+            need("brand", lambda v: v == card, f"Not {card}.", "I couldn't identify this card.")
+        else:
+            need("model", lambda v: not card or v == card, f"Not the {card}.", "I couldn't identify this card.")
+    if kind == "Power supply":
+        least = needed_watts({}, {"watts": GPU_NAMES[card]}) if card in GPU_NAMES else 0
+        need("watts", lambda v: v >= least, f"Your graphics card needs about {least} W.",
+             "The post doesn't say the wattage.")
+    if kind == "Storage":
+        drive = wants.get("storage_kind", "")
+        need("kind", lambda v: drive in v, f"Not an {drive}.", "The post doesn't say what kind of drive this is.")
+        least = wants.get("storage_gb")
+        if least:
+            need("gb", lambda v: v >= least, "Smaller than you want.", "The post doesn't give one clear size.")
+    if kind == "Case":
+        need("max", bool, "", "The post doesn't say which motherboard sizes fit.")
+    if kind == "Cooling":
+        need("kind", bool, "", "I couldn't tell what kind of cooler this is.")
+        if socket and not any(socket.startswith(f) for f in s.get("sockets", [])):
+            ask.append(f"The post doesn't mention {socket}.")
+    if kind == "Combo / full PC":
+        ask.append("I can't read which parts are inside. Open the post.")
+    return ("no", no) if no else ("check", ask) if ask else ("yes", [])
+
+
+def suggest(build, rows, wants):
+    """A low-cost set for the part types still missing: (picked rows, fit notes on the whole set)."""
+    # ponytail: picks the cheapest type by type, not the cheapest set overall
+    if any(p["type"] == "Combo / full PC" for p in build):
+        return [], []
+    have, parts, picks = {p["type"] for p in build}, list(build), []
+    usable = {}
+    for r in sorted((r for r in rows if r["price"] and not r.get("check")), key=lambda r: r["price"]):
+        if r["type"] not in have and meets(r, wants)[0] == "yes":
+            usable.setdefault(r["type"], []).append(r)
+    for kind in ("GPU", "CPU", "Motherboard", "Memory", "Storage", "Power supply", "Case"):
+        for r in usable.get(kind, []):
+            if conflicts(parts, r):
+                continue
+            if kind == "CPU" and "Motherboard" in usable and \
+                    not any(not conflicts(parts + [r], b) for b in usable["Motherboard"]):
+                continue  # nothing on the list to plug it into
+            if kind == "Power supply":
+                known = {p["type"]: specs(p) for p in parts}
+                if specs(r)["watts"] < needed_watts(known.get("CPU", {}), known.get("GPU", {})):
+                    continue
+            parts.append(r)
+            picks.append(r)
+            break
+    return picks, [m for m in check(parts) if m["level"] in ("problem", "check")] if picks else []
 
 
 def generation(c, b):

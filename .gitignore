@@ -3,3 +3,4 @@ __pycache__/
 data.json
 data.tmp
 *.zip
+node_modules/

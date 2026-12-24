@@ -16,9 +16,12 @@ DATA = HERE / "data.json"
 PORT = int(os.environ.get("PC_PARTS_PORT", "8765"))
 HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 
+SOCKETS = list(specs.CHIPSETS)
+GPU_BRANDS = ["NVIDIA", "AMD", "Intel"]
+
 lock = threading.Lock()
 state = {"running": False, "step": "", "done": 0, "total": 0, "pages": 0, "errors": []}
-data = {"listings": {}, "updated": {}, "cache": {}, "build": {"budget": None, "parts": []}}
+data = {"listings": {}, "updated": {}, "cache": {}, "build": {"budget": None, "parts": []}, "wants": {}}
 
 
 def load():
@@ -85,15 +88,36 @@ def key_of(row):
     return f"{row['id']}|{row['type']}|{row['item']}"
 
 
+def amount(v):
+    if v is None or (type(v) in (int, float) and 0 <= v <= 10_000_000):
+        return round(v) if v is not None else None
+    raise ValueError
+
+
+def clean_wants(w):
+    """Keep only known requirements that are set. Raises ValueError on a bad one."""
+    choices = {"socket": SOCKETS, "ddr": [3, 4, 5], "gpu": ["none", *GPU_BRANDS, *specs.GPU_NAMES],
+               "storage_kind": ["SSD", "NVMe SSD"]}
+    out = {}
+    for key, allowed in choices.items():
+        if w.get(key) is not None:
+            if w[key] not in allowed:
+                raise ValueError
+            out[key] = w[key]
+    for key in ("ram_gb", "ram_speed", "storage_gb"):
+        if amount(w.get(key)):
+            out[key] = amount(w[key])
+    caps = {k: amount(v) for k, v in w.get("max", {}).items() if k in reader.SECTIONS and v is not None}
+    return {**out, "max": caps} if caps else out
+
+
 def change_build(change):
-    """Add, remove, reprice or clear parts, or set the budget. Returns an error message or None."""
-    def amount(v):
-        if v is None or (type(v) in (int, float) and 0 <= v <= 10_000_000):
-            return round(v) if v is not None else None
-        raise ValueError
+    """Add, remove, reprice or clear parts, or set the budget or requirements. Returns an error message or None."""
     build = data["build"]
     if "budget" in change:
         build["budget"] = amount(change["budget"])
+    elif "wants" in change:
+        data["wants"] = clean_wants(change["wants"])
     elif change.get("clear") is True:
         build["parts"] = []
     elif "add" in change:
@@ -126,7 +150,10 @@ def snapshot():
                     if key not in seen:
                         seen.add(key)
                         clash = specs.conflicts(build["parts"], r) if build["parts"] else []
-                        rows.append({**r, "key": key_of(r), "clash": clash})
+                        spec = specs.specs(r)
+                        level, why = specs.meets(r, data["wants"])
+                        rows.append({**r, "key": key_of(r), "clash": clash, "meets": level, "why": why,
+                                     "spec": {} if spec.get("accessory") else spec})
         live = {r["key"]: r for r in rows}
         parts = [{**p, "key": key_of(p), "listed": key_of(p) in live,
                   "now": live.get(key_of(p), p)["price"]} for p in build["parts"]]
@@ -135,7 +162,10 @@ def snapshot():
                 "total": sum(x for x in prices if x is not None), "unpriced": sum(x is None for x in prices)}
         updated = {k: min((data["updated"][s] for s in slugs if s in data["updated"]), default=None)
                    for k, slugs in reader.SECTIONS.items()}
-        return {"listings": rows, "updated": updated, "status": dict(state), "build": plan}
+        picks, notes = specs.suggest(build["parts"], rows, data["wants"])
+        return {"listings": rows, "updated": updated, "status": dict(state), "build": plan,
+                "wants": data["wants"], "picks": [r["key"] for r in picks], "notes": notes,
+                "options": {"sockets": SOCKETS, "brands": GPU_BRANDS, "gpus": list(specs.GPU_NAMES)}}
 
 
 class Handler(BaseHTTPRequestHandler):

@@ -101,5 +101,49 @@ class Fit(unittest.TestCase):
         self.assertFalse(specs.conflicts(build, part("CPU", "Ryzen 7 5800X")))
 
 
+class Wanted(unittest.TestCase):
+    def row(self, kind, item, price=1000, **more):
+        return {**part(kind, item), "price": price, "key": item, **more}
+
+    def test_memory_details(self):
+        for text, want in {
+            "KLEVV 16GB kit (8GB x2) 4266MT/s DDR4": (4, 16, 4266), "2 x 32gb 6000mhz cl40": (None, 64, 6000),
+            "SK Hynix 16GB 2Rx8 PC4 - 2666V": (4, 16, 2666), "Kimtigo 4GB DDR4 21300": (4, 4, None),
+            "32GB (2x16GB) DDR4-3600MHz": (4, 32, 3600), "24gb ( 1*16gb / 1*8gb)": (None, 24, None),
+        }.items():
+            s = specs.memory(text)
+            self.assertEqual((s.get("ddr"), s.get("gb"), s.get("speed")), want, text)
+
+    def test_gpu_and_drive_details(self):
+        for text, want in {"RTX3080ti HOF 12GB": ("RTX 3080 Ti", 12), "Red Devil RX 6800 XT": ("RX 6800 XT", 16),
+                           "RTX 5060 Ti Dual 8GB GDDR7": ("RTX 5060 Ti", 8), "RTX 5060 Ti": ("RTX 5060 Ti", None)}.items():
+            s = specs.gpu(text)
+            self.assertEqual((s.get("model"), s.get("vram")), want, text)
+        for text, want in {"1tb WD CH SN530": ("NVMe SSD", 1000), "860 EVO 1TB 2.5 Inch SATA SSD": ("SATA SSD", 1000),
+                           "4TB Seagate Barracuda HDD": ("Hard drive", 4000), "240GB/480GB SSD": ("SSD", None)}.items():
+            s = specs.storage(text)
+            self.assertEqual((s.get("kind"), s.get("gb")), want, text)
+
+    def test_meets(self):
+        for kind, item, wants, want in (
+            ("CPU", "Ryzen 5 5600", {"socket": "AM4"}, "yes"), ("CPU", "Ryzen 5 5600", {"socket": "AM5"}, "no"),
+            ("CPU", "Mystery chip", {"socket": "AM4"}, "check"), ("CPU", "i5 12400F", {"gpu": "none"}, "no"),
+            ("CPU", "Ryzen 5 5600", {"max": {"CPU": 900}}, "no"),
+            ("Memory", "16GB DDR4 3200MHz", {"socket": "AM5"}, "no"), ("Memory", "16GB DDR4 3200MHz", {"ram_speed": 3600}, "no"),
+            ("Memory", "16GB DDR4", {"ram_speed": 3200}, "check"), ("Memory", "16GB DDR4 SODIMM", {}, "no"),
+            ("GPU", "RTX 3080 10GB", {"gpu": "RTX 3080"}, "yes"), ("GPU", "RTX 3080 Ti", {"gpu": "RTX 3080"}, "no"),
+            ("GPU", "RX 6600", {"gpu": "NVIDIA"}, "no"), ("Power supply", "Corsair 450W", {"gpu": "RTX 3080"}, "no"),
+            ("Power supply", "(SOLD) 850W PSU", {}, "no"),
+        ):
+            self.assertEqual(specs.meets(self.row(kind, item), wants)[0], want, (kind, item, wants))
+
+    def test_suggested_set_fits(self):
+        rows = [self.row("CPU", "i7 6700", 100), self.row("CPU", "Ryzen 5 5600", 1500), self.row("Motherboard", "B550M", 900),
+                self.row("Motherboard", "Z790 DDR5", 800), self.row("Memory", "16GB DDR5", 400), self.row("Memory", "16GB DDR4", 500),
+                self.row("GPU", "RTX 3080", 7000), self.row("Power supply", "450W", 200), self.row("Power supply", "850W", 900)]
+        picks, _ = specs.suggest([], rows, {"gpu": "RTX 3080"})
+        self.assertEqual({r["key"] for r in picks}, {"RTX 3080", "Ryzen 5 5600", "B550M", "16GB DDR4", "850W"})
+
+
 if __name__ == "__main__":
     unittest.main()
