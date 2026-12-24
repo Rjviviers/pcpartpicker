@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Second-hand PC builder</title><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:#f5f6f4;--card:#fff;--ink:#1c211e;--soft:#5d6761;--line:#d9ded9;--go:#17694a;--goink:#fff;--warn:#8a5200}
+@media(prefers-color-scheme:dark){:root{--bg:#141816;--card:#1d2320;--ink:#e8ece9;--soft:#a0aba5;--line:#343c38;--go:#6fd0a6;--goink:#10231b;--warn:#f0b35c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:1480px;margin:auto;padding:24px 16px 60px}
+header{display:flex;gap:16px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+h1{font-size:24px;margin:0}p{margin:4px 0}.soft{color:var(--soft)}.warn{color:var(--warn)}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 11px}
+button{cursor:pointer}button:disabled{opacity:.55;cursor:default}.main{background:var(--go);color:var(--goink);border-color:var(--go);font-weight:600}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+#types{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0 12px}#types [aria-pressed=true]{border-color:var(--go);color:var(--go);font-weight:600}
+#filters{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:center;margin-bottom:14px}#q{flex:1 1 220px}#max{width:120px}
+label{white-space:nowrap}progress{width:100%;accent-color:var(--go)}
+.wrap{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow-x:auto}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}th{font-size:13px;color:var(--soft);font-weight:600}
+.price{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}.price small{white-space:normal;display:block;font-weight:400;max-width:170px;margin-left:auto}
+td a,#build a{color:var(--go);font-weight:600;overflow-wrap:anywhere}small{font-size:13px}.nowrap{white-space:nowrap}
+@media(max-width:720px){thead{display:none}tr{display:block;padding:10px 12px;border-bottom:1px solid var(--line)}td{display:block;border:0;padding:2px 0}.price{text-align:left}.price small{margin:0}}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+#build{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+#build h2{font-size:18px;margin:0 0 10px}#build ul{list-style:none;margin:12px 0;padding:0}#build input{width:110px}
+#parts li{border-top:1px solid var(--line);padding:9px 0;overflow-wrap:anywhere}.row{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.total{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}#checks li{padding:4px 0}.problem{color:var(--bad)}.ok{color:var(--go)}
+.small{padding:3px 9px;font-size:13px}:root{--bad:#a3261b}@media(prefers-color-scheme:dark){:root{--bad:#ff9a8d}}
+@media(max-width:1000px){.cols{grid-template-columns:minmax(0,1fr)}#build{position:static;max-height:none;order:-1}}
+</style></head><body><main>
+<header><div><h1>Second-hand PC builder</h1><p class="soft" id="when"></p></div>
+<button class="main" id="refresh">Refresh</button></header>
+<div id="progress" role="status" hidden><p id="step"></p><progress id="bar"></progress></div>
+<p id="errors" class="warn" role="alert"></p>
+<div class="cols"><section aria-label="Parts for sale"><div id="types" role="group" aria-label="Part type"></div>
+<div id="filters"><input id="q" type="search" placeholder="Search, for example 3060 or am4" aria-label="Search">
+<label>Max R <input id="max" type="number" min="0" step="100"></label>
+<label>Sort <select id="sort"><option value="cheap">Cheapest first</option><option value="new">Newest first</option></select></label>
+<label><input id="priced" type="checkbox"> Only with a price</label>
+<label><input id="private" type="checkbox"> Hide resellers</label>
+<label><input id="fits" type="checkbox"> Hide parts that clash with my build</label></div>
+<p class="soft" id="count"></p>
+<div class="wrap"><table><thead><tr><th>Part</th><th class="price">Price</th><th>Condition</th><th>Location</th><th>Posted</th><th aria-label="Add to build"></th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<aside id="build" aria-label="My build"><h2>My build</h2>
+<div class="row"><label>Budget R <input id="budget" type="number" min="0" step="500"></label><button class="small" id="clear" hidden>Clear build</button></div>
+<ul id="parts"></ul><p class="total" id="total" aria-live="polite"></p><p id="left"></p><p class="soft" id="ship"></p><ul id="checks"></ul></aside></div>
+</main><script>
+const $=id=>document.getElementById(id);let build={parts:[],checks:[]},all=[],updated={},type='',busy=false;
+const rand=n=>'R'+String(n).replace(/\B(?=(\d{3})+$)/g,' ');
+const day=s=>{const d=new Date(s);if(isNaN(d))return'';const n=Math.floor((Date.now()-d)/864e5);return n<1?'Today':n<2?'Yesterday':n<60?n+' days ago':d.toLocaleDateString(undefined,{month:'short',year:'numeric'})};
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+const reseller=r=>r.tag==='Reseller'||/\breseller\b/i.test(r.reason||'');
+const related=r=>{const t=r.title.toLowerCase();return r.item.toLowerCase().split(/[^a-z0-9]+/).some(w=>w.length>2&&t.includes(w))};
+async function change(c){const res=await fetch('/api/build',{method:'POST',headers:{'X-Parts-List':'1'},body:JSON.stringify(c)}).catch(()=>null);
+ if(!res){$('errors').textContent='The app has stopped. Start it again, then reload this page.';return}
+ const d=await res.json();if(!res.ok){$('errors').textContent=d.error;return}$('errors').textContent='';take(d);draw();plan()}
+const number=v=>v===''?null:Math.max(0,Math.round(+v));
+function plan(){
+ if(document.activeElement!==$('budget'))$('budget').value=build.budget??'';
+ $('clear').hidden=!build.parts.length;
+ const order=Object.keys(updated);
+ $('parts').replaceChildren(...[...build.parts].sort((a,b)=>order.indexOf(a.type)-order.indexOf(b.type)).map(p=>{
+  const li=el('li'),a=el('a',p.item),top=el('div',p.type,'soft');if(p.link.startsWith('https://carbonite.co.za/')){a.href=p.link;a.target='_blank';a.rel='noopener noreferrer'}
+  const r=el('div','','row'),l=el('label','R '),i=el('input');i.type='number';i.min=0;i.value=p.paid??p.now??'';i.placeholder='Enter price';i.setAttribute('aria-label','Price for '+p.item);i.onchange=()=>change({price:p.key,value:number(i.value)});
+  l.append(i);const x=el('button','Remove','small');x.setAttribute('aria-label','Remove '+p.item);x.onclick=()=>change({remove:p.key});r.append(l,x);li.append(top,a);
+  if(!p.listed)li.append(el('div','No longer in the list. It may be sold.','problem'));
+  else if(p.paid!==null&&p.paid!==p.now)li.append(el('div',p.now===null?'Your price':'Your price. Listed at '+rand(p.now)+'.','soft'));
+  li.append(r);return li}));
+ if(!build.parts.length)$('parts').append(el('li','Add parts from the list to see the total and check that they fit.','soft'));
+ $('total').textContent='Total '+rand(build.total||0);
+ const gap=build.budget===null?null:build.budget-build.total;$('left').textContent=gap===null?'':gap<0?rand(-gap)+' over budget':rand(gap)+' left';$('left').className=gap<0?'problem':'ok';
+ $('ship').textContent=build.parts.length?(build.unpriced?build.unpriced+(build.unpriced===1?' part has':' parts have')+' no price yet. ':'')+'Delivery is not included.':'';
+ const names={problem:'Problem: ',check:'Check: ',ok:'Fits: ',todo:''},rank=['problem','todo','check','ok'];
+ $('checks').replaceChildren(...[...build.checks].sort((a,b)=>rank.indexOf(a.level)-rank.indexOf(b.level)).map(c=>el('li',(c.text.startsWith('Check')?'':names[c.level])+c.text,{problem:'problem',check:'warn',ok:'ok'}[c.level])));
+}
+function draw(){
+ const words=$('q').value.toLowerCase().split(/\s+/).filter(Boolean),max=+$('max').value||Infinity;
+ let rows=all.filter(r=>(!type||r.type===type)&&(r.price===null?!$('priced').checked&&max===Infinity:r.price<=max)&&!($('private').checked&&reseller(r))&&!($('fits').checked&&r.clash.length)&&words.every(w=>(r.item+' '+r.title+' '+r.condition+' '+r.location).toLowerCase().includes(w)));
+ rows.sort($('sort').value==='new'?(a,b)=>b.posted.localeCompare(a.posted):(a,b)=>(a.price??Infinity)-(b.price??Infinity)||0);
+ $('count').textContent=rows.length+(rows.length===1?' listing':' listings');
+ $('rows').replaceChildren(...rows.map(r=>{
+  const tr=el('tr'),part=el('td'),a=el('a',r.item);
+  if(r.link.startsWith('https://carbonite.co.za/')){a.href=r.link;a.target='_blank';a.rel='noopener noreferrer'}
+  part.append(a);if(r.title!==r.item&&(r.type.startsWith('Combo')||!related(r)))part.append(el('div','Post: '+r.title,'soft'));
+  const extra=[type?'':r.type,reseller(r)?'Reseller':'',r.warranty?'Warranty: '+r.warranty:''].filter(Boolean).join(' · ');
+  if(extra)part.append(el('div',extra,'soft'));
+  const p=el('td',r.price===null?'See post':rand(r.price),'price');
+  if(r.check||(r.price===null&&r.price_text))p.append(el('small',(r.check?'Check: ':'')+r.price_text,'warn'));
+  const c=el('td',r.condition);if(r.age)c.append(el('div','Age: '+r.age,'soft'));
+  const add=el('td'),inBuild=build.parts.some(x=>x.key===r.key),b=el('button',inBuild?'Added':'Add','small');b.disabled=inBuild;b.setAttribute('aria-label',(inBuild?'Added ':'Add ')+r.item);b.onclick=()=>change({add:r.key});add.append(b);
+  if(r.clash.length&&!inBuild)part.append(el('div','Clashes: '+r.clash.join(' '),'problem'));
+  tr.append(part,p,c,el('td',r.location),el('td',day(r.posted),'nowrap'),add);return tr}));
+ if(!rows.length){const td=el('td',all.length?'No listings match. Try a wider search or a higher price.':'No listings yet. Press Refresh to load them from Carbonite.');td.colSpan=6;const tr=el('tr');tr.append(td);$('rows').append(tr)}
+}
+function types(){
+ $('types').replaceChildren(...['',...Object.keys(updated)].map(k=>{const n=all.filter(r=>!k||r.type===k).length,b=el('button',(k||'All parts')+' '+n);b.setAttribute('aria-pressed',k===type);b.onclick=()=>{type=k;types();draw()};return b}));
+ const t=(type?[updated[type]]:Object.values(updated)).filter(Boolean).sort()[0];
+ $('when').textContent=(t?'Last checked '+new Date(t).toLocaleString():'Not checked yet')+'. Sold parts can stay listed until the seller closes the post.';
+ $('refresh').textContent=busy?'Refreshing':type?'Refresh '+type:'Refresh all parts';$('refresh').disabled=busy;
+}
+function status(s){busy=s.running;$('progress').hidden=!busy;$('step').textContent=`Checking ${s.step||'Carbonite'}. ${s.pages} pages loaded, a few seconds apart.`;$('bar').max=s.total||1;$('bar').value=s.done;
+ $('errors').textContent=s.errors.length?'Some sections could not be updated, so their older listings are still shown: '+s.errors.join('; '):''}
+function take(d){all=d.listings;updated=d.updated;build=d.build}
+async function load(){const d=await(await fetch('/api/listings')).json();take(d);status(d.status);types();draw();if(!$('parts').contains(document.activeElement))plan()}
+$('budget').onchange=()=>change({budget:number($('budget').value)});$('clear').onclick=()=>change({clear:true});
+async function watch(){while(busy){await new Promise(r=>setTimeout(r,1500));try{const s=await(await fetch('/api/status')).json();status(s);if(s.done!==watch.done||!s.running){watch.done=s.done;await load()}}catch{$('errors').textContent='The app has stopped. Start it again, then reload this page.';busy=false;types()}}}
+$('refresh').onclick=async()=>{busy=true;types();try{await fetch('/api/refresh',{method:'POST',headers:{'X-Parts-List':'1'},body:JSON.stringify({type:type||null})});await load();watch()}catch{busy=false;types();$('errors').textContent='The app has stopped. Start it again, then reload this page.'}};
+for(const id of['q','max','sort','priced','private','fits'])$(id).addEventListener('input',draw);
+load().then(watch).catch(()=>{$('errors').textContent='Could not load the list. Reload the page.'});
+</script></body></html>

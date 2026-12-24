@@ -1,0 +1,5 @@
+__pycache__/
+# saved listings and your own build, made by the app
+data.json
+data.tmp
+*.zip
