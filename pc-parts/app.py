@@ -22,10 +22,14 @@ GPU_BRANDS = ["NVIDIA", "AMD", "Intel"]
 lock = threading.Lock()
 state = {"running": False, "step": "", "done": 0, "total": 0, "pages": 0, "errors": []}
 data = {"listings": {}, "updated": {}, "cache": {}, "build": {"budget": None, "parts": []}, "wants": {}}
+seen = 0  # when data.json was last read or written here
 
 
 def load():
-    if DATA.exists():
+    """Read data.json if another copy of the app (or nobody yet) has changed it since."""
+    global seen
+    if DATA.exists() and DATA.stat().st_mtime_ns != seen:
+        seen = DATA.stat().st_mtime_ns
         try:
             data.update(json.loads(DATA.read_text(encoding="utf-8")))
         except ValueError:
@@ -33,9 +37,11 @@ def load():
 
 
 def save():
+    global seen
     tmp = DATA.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     tmp.replace(DATA)
+    seen = DATA.stat().st_mtime_ns
 
 
 def refresh(kinds):
@@ -56,9 +62,10 @@ def refresh(kinds):
                         state["errors"].append(f"{kind} ({slug}): {e}")
                 else:
                     with lock:
+                        load()
                         data["listings"][slug] = rows
                         data["updated"][slug] = datetime.now(timezone.utc).isoformat()
-                        data["cache"] = cache
+                        data["cache"] = {**data["cache"], **cache}
                         save()
                 with lock:
                     state["done"] += 1
@@ -96,7 +103,7 @@ def amount(v):
 
 def clean_wants(w):
     """Keep only known requirements that are set. Raises ValueError on a bad one."""
-    choices = {"socket": SOCKETS, "ddr": [3, 4, 5], "gpu": ["none", *GPU_BRANDS, *specs.GPU_NAMES],
+    choices = {"socket": SOCKETS, "ddr": [3, 4, 5],
                "storage_kind": ["SSD", "NVMe SSD"]}
     out = {}
     for key, allowed in choices.items():
@@ -104,6 +111,11 @@ def clean_wants(w):
             if w[key] not in allowed:
                 raise ValueError
             out[key] = w[key]
+    cards = [w["gpu"]] if isinstance(w.get("gpu"), str) else w.get("gpu") or []
+    if not isinstance(cards, list) or any(c not in ["none", *GPU_BRANDS, *specs.GPU_NAMES] for c in cards):
+        raise ValueError
+    if cards:
+        out["gpu"] = ["none"] if "none" in cards else cards
     for key in ("ram_gb", "ram_speed", "storage_gb"):
         if amount(w.get(key)):
             out[key] = amount(w[key])
@@ -113,6 +125,7 @@ def clean_wants(w):
 
 def change_build(change):
     """Add, remove, reprice or clear parts, or set the budget or requirements. Returns an error message or None."""
+    load()
     build = data["build"]
     if "budget" in change:
         build["budget"] = amount(change["budget"])
@@ -141,14 +154,15 @@ def change_build(change):
 
 def snapshot():
     with lock:
+        load()
         build = data["build"]
-        seen, rows = set(), []
+        shown, rows = set(), []
         for kind, slugs in reader.SECTIONS.items():
             for slug in slugs:
                 for r in data["listings"].get(slug, []):
                     key = (r["id"], r["item"], r["price"])
-                    if key not in seen:
-                        seen.add(key)
+                    if key not in shown and reader.recent(r["posted"]):
+                        shown.add(key)
                         clash = specs.conflicts(build["parts"], r) if build["parts"] else []
                         spec = specs.specs(r)
                         level, why = specs.meets(r, data["wants"])

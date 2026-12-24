@@ -12,7 +12,7 @@ export function Build({ data, change }: { data: Data; change: Change }) {
         {parts.length ? <Button variant="outline" size="sm" onClick={() => change({ clear: true })}>Clear build</Button> : null}</div>
       {parts.length ? <ul className="divide-y">{parts.map((p) => <li key={p.key} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
         <div className="min-w-0 flex-1 basis-64"><p className="text-xs text-muted-foreground">{p.type}</p><PartLink row={p} />
-          {!p.listed ? <p className="text-sm text-bad">No longer in the list. It may be sold.</p>
+          {!p.listed ? <p className="text-sm text-bad">No longer in the list. It may be sold, or posted 5 months ago or more.</p>
             : p.paid !== null && p.paid !== p.now ? <p className="text-sm text-muted-foreground">{p.now === null ? "Your price" : `Your price. Listed at ${rand(p.now)}.`}</p> : null}</div>
         <label className="flex items-center gap-2 text-sm">R<Amount className="w-28" label={`Price for ${p.item}`} placeholder="Enter price" value={p.paid ?? p.now} onSave={(value) => change({ price: p.key, value })} /></label>
         <Button variant="outline" size="sm" aria-label={`Remove ${p.item}`} onClick={() => change({ remove: p.key })}>Remove</Button>

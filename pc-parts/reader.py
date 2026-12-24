@@ -1,13 +1,16 @@
 """Reads PC part listings from Carbonite's public section pages and feeds."""
+import calendar
 import html
 import re
 import time
 import urllib.request
 import xml.etree.ElementTree as ET
+from datetime import date
 
 BASE = "https://carbonite.co.za/index.php?forums/"
 DELAY = 2.0  # seconds between page loads, to go easy on the site
 MAX_PAGE = 5_000_000
+MAX_MONTHS = 5  # older posts are left out
 
 # part type -> Carbonite sections that hold it
 SECTIONS = {
@@ -26,6 +29,14 @@ SEVERAL = re.compile(
     r"\b(various|multiple|assorted|clearance|bundles?|parts|cpus|cpu's|gpus|cards|"
     r"sticks|drives|ssds|hdds|psus|fans|coolers|boards|motherboards|cases|kits)\b", re.I)
 AMOUNT = r"(\d{1,3}(?:[ ,.\u00a0]\d{3})+(?!\d)|\d+)(?:[.,](\d{1,2})(?!\d))?\s*(k\b)?"
+
+
+def recent(posted, today=None):
+    """Was the advert first posted less than MAX_MONTHS ago? An unknown date counts as old."""
+    today = today or date.today()
+    year, month = divmod(today.year * 12 + today.month - 1 - MAX_MONTHS, 12)
+    day = min(today.day, calendar.monthrange(year, month + 1)[1])
+    return posted[:10] > date(year, month + 1, day).isoformat()
 
 
 def fetch(url):
@@ -172,7 +183,7 @@ def read_section(kind, slug, get, cache):
     feed = parse_feed(get(f"{BASE}{slug}/index.rss"))
     rows = []
     for t in threads:
-        if t["closed"] or t["tag"] not in SELLING:
+        if t["closed"] or t["tag"] not in SELLING or not recent(t["posted"]):
             continue
         body, cut = feed.get(t["id"], ("", True))
         records = parse_template(body)

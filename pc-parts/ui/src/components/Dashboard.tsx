@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Amount, Notes, PartLink, Pick } from "@/components/shared"
+import { Amount, MultiPick, Notes, PartLink, Pick } from "@/components/shared"
 import { plural, rand, type Change, type Data, type Wants } from "@/lib/parts"
 
 const PLAN = ["CPU", "Motherboard", "Memory", "GPU", "Storage", "Power supply", "Case", "Cooling"]
@@ -16,7 +16,12 @@ export function Dashboard({ data, change, want, seeAll }:
   const gap = build.budget === null ? null : build.budget - sum
   const fixed = ONE_DDR[wants.socket ?? ""]
 
-  const text = (key: "socket" | "gpu" | "storage_kind") => ({ value: wants[key] ?? "", onChange: (e: { target: { value: string } }) => want({ [key]: e.target.value || undefined }) })
+  const wantedCards = [wants.gpu ?? []].flat()
+  const pickCards = (now: string[]) => {
+    const none = now.includes("none") && !wantedCards.includes("none") // "None" and real cards rule each other out
+    want({ gpu: none ? ["none"] : now.filter((c) => c !== "none") })
+  }
+  const text = (key: "socket" | "storage_kind") => ({ value: wants[key] ?? "", onChange: (e: { target: { value: string } }) => want({ [key]: e.target.value || undefined }) })
   const number = (key: "ddr" | "ram_gb" | "ram_speed" | "storage_gb") => ({ value: wants[key] ?? "", onChange: (e: { target: { value: string } }) => want({ [key]: Number(e.target.value) || undefined }) })
   const field = "grid gap-1 text-xs text-muted-foreground"
   const least = (values: number[], unit: string) => values.map((v) => <option key={v} value={v}>{v} {unit}</option>)
@@ -28,10 +33,10 @@ export function Dashboard({ data, change, want, seeAll }:
         <label className={field}>Total budget (R)<Amount value={build.budget} step={500} placeholder="No limit" className="text-foreground" onSave={(budget) => change({ budget })} /></label>
         <label className={field}>CPU socket<Pick {...text("socket")}><option value="">Any</option>
           {options.sockets.map((s) => <option key={s} value={s}>{s} ({plural(count("CPU", "socket", s), "CPU")})</option>)}</Pick></label>
-        <label className={field}>Graphics card<Pick {...text("gpu")}><option value="">Any</option><option value="none">None, use built-in graphics</option>
-          {options.brands.map((b) => <option key={b} value={b}>Any {b} ({count("GPU", "brand", b)})</option>)}
-          <optgroup label="For sale now">{cards.filter((c) => c.n).map((c) => <option key={c.g} value={c.g}>{c.g} ({c.n})</option>)}</optgroup>
-          <optgroup label="None for sale now">{cards.filter((c) => !c.n).map((c) => <option key={c.g} value={c.g}>{c.g}</option>)}</optgroup></Pick></label>
+        <div className={field}>Graphics cards<MultiPick label="Graphics cards" value={wantedCards} onChange={pickCards} groups={[
+          { options: [{ value: "none", text: "None, use built-in graphics" }, ...options.brands.map((b) => ({ value: b, text: `Any ${b} (${count("GPU", "brand", b)})` }))] },
+          { name: "For sale now", options: cards.filter((c) => c.n).map((c) => ({ value: c.g, text: `${c.g} (${c.n})` })) },
+          { name: "None for sale now", options: cards.filter((c) => !c.n).map((c) => ({ value: c.g, text: c.g })) }]} /></div>
         <label className={field}>Memory type<Pick {...number("ddr")}><option value="">Any that fits the socket</option><option value="5">DDR5</option><option value="4">DDR4</option><option value="3">DDR3</option></Pick></label>
         <label className={field}>Memory size, at least<Pick {...number("ram_gb")}><option value="">Any</option>{least([8, 16, 32, 64], "GB")}</Pick></label>
         <label className={field}>Memory speed, at least<Pick {...number("ram_speed")}><option value="">Any</option>{least([2666, 3000, 3200, 3600, 5200, 5600, 6000], "MHz")}</Pick></label>
@@ -47,7 +52,7 @@ export function Dashboard({ data, change, want, seeAll }:
       const rows = listings.filter((r) => r.type === type)
       const yes = rows.filter((r) => r.meets === "yes").length, ask = rows.filter((r) => r.meets === "check").length
       const mine = build.parts.filter((p) => p.type === type), pick = picks.find((r) => r.type === type)
-      const none = type === "GPU" && wants.gpu === "none"
+      const none = type === "GPU" && wantedCards.includes("none")
       const known = mine.map((p) => p.paid ?? p.now).filter((x) => x !== null)
       return <Card key={type} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-3.5 shadow-none lg:grid-cols-[120px_minmax(0,1fr)_auto_140px]">
         <div><h3 className="font-semibold">{type}</h3>

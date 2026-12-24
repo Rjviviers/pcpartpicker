@@ -417,12 +417,13 @@ def meets(row, wants):
             ask.append("The post has no clear price.")
         elif row["price"] > cap:
             no.append("Over your price limit.")
-    socket, card = wants.get("socket"), wants.get("gpu")
+    socket, cards = wants.get("socket"), wants.get("gpu") or []
+    cards = [cards] if isinstance(cards, str) else cards  # older saved requirements hold one card
     ddr = wants.get("ddr") or SOCKET_DDR.get(socket)
 
     if kind in ("CPU", "Motherboard"):
         need("socket", lambda v: not socket or v == socket, f"Not {socket}.", "The post doesn't say the socket.")
-    if kind == "CPU" and card == "none":
+    if kind == "CPU" and "none" in cards:
         need("graphics", bool, "No built-in graphics.", "The post doesn't say if it has built-in graphics.")
     if kind == "Memory" or kind == "Motherboard" and ddr:
         need("ddr", lambda v: not ddr or v == ddr, f"Not DDR{ddr}.", "The post doesn't say the memory type.")
@@ -433,14 +434,16 @@ def meets(row, wants):
                 need(key, lambda v: v >= least, f"Less than {least} {unit}.",
                      "The post doesn't say the " + ("size." if key == "gb" else "speed."))
     if kind == "GPU":
-        if card == "none":
+        if "none" in cards:
             no.append("You chose no graphics card.")
-        elif card in GPU_BRAND.values():
-            need("brand", lambda v: v == card, f"Not {card}.", "I couldn't identify this card.")
         else:
-            need("model", lambda v: not card or v == card, f"Not the {card}.", "I couldn't identify this card.")
+            need("model", lambda v: not cards or v in cards or s["brand"] in cards,
+                 "Not a card you picked.", "I couldn't identify this card.")
     if kind == "Power supply":
-        least = needed_watts({}, {"watts": GPU_NAMES[card]}) if card in GPU_NAMES else 0
+        # with several cards, enough for the smallest one; suggest() checks the card it picks
+        least = 0
+        if cards and all(c in GPU_NAMES for c in cards):
+            least = min(needed_watts({}, {"watts": GPU_NAMES[c]}) for c in cards)
         need("watts", lambda v: v >= least, f"Your graphics card needs about {least} W.",
              "The post doesn't say the wattage.")
     if kind == "Storage":

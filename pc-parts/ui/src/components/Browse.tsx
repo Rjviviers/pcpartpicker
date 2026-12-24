@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import { ICONS, PartLink, Pick } from "@/components/shared"
+import { ICONS, MultiPick, PartLink, Pick } from "@/components/shared"
 import { FACETS, day, facts, isReseller, passes, plural, rand, sortValues, titleAddsInfo, values,
   type Change, type Chosen, type Data, type Row } from "@/lib/parts"
 
@@ -31,9 +31,14 @@ export function Browse({ data, type, wanted, setWanted, chosen, setChosen, chang
         <Pick aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="cheap">Cheapest first</option><option value="new">Newest first</option></Pick>
       </div>
       {type && FACETS[type] ? <div role="group" aria-label={`Filters for ${type}`} className="flex flex-wrap items-end gap-3 border-t pt-3">
-        {FACETS[type].map(({ key, name, show = String, least }) => {
+        {FACETS[type].map(({ key, name, show = String, least, many }) => {
           const found = sortValues(key, [...new Set(ofType.flatMap((r) => values(r, key)))])
           const unknown = ofType.filter((r) => !values(r, key).length).length
+          if (many) return <div key={key} className="grid gap-1 text-xs text-muted-foreground">{name}
+            <MultiPick label={name} className="w-48" value={chosen[key] ? JSON.parse(chosen[key]) as (string | null)[] : []}
+              onChange={(v) => setChosen({ ...chosen, [key]: v.length ? JSON.stringify(v) : "" })}
+              groups={[{ options: [...found.map((v) => ({ value: String(v) as string | null, text: `${show(v)} (${ofType.filter((r) => values(r, key).includes(v)).length})` })),
+                ...(unknown ? [{ value: null, text: `Not stated (${unknown})` }] : [])] }]} /></div>
           return <label key={key} className="grid gap-1 text-xs text-muted-foreground">{name}{least ? ", at least" : ""}
             <Pick className="max-w-56" value={chosen[key] ?? ""} onChange={(e) => setChosen({ ...chosen, [key]: e.target.value })}>
               <option value="">Any</option>

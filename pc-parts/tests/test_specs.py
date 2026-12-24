@@ -132,7 +132,9 @@ class Wanted(unittest.TestCase):
             ("Memory", "16GB DDR4 3200MHz", {"socket": "AM5"}, "no"), ("Memory", "16GB DDR4 3200MHz", {"ram_speed": 3600}, "no"),
             ("Memory", "16GB DDR4", {"ram_speed": 3200}, "check"), ("Memory", "16GB DDR4 SODIMM", {}, "no"),
             ("GPU", "RTX 3080 10GB", {"gpu": "RTX 3080"}, "yes"), ("GPU", "RTX 3080 Ti", {"gpu": "RTX 3080"}, "no"),
-            ("GPU", "RX 6600", {"gpu": "NVIDIA"}, "no"), ("Power supply", "Corsair 450W", {"gpu": "RTX 3080"}, "no"),
+            ("GPU", "RX 6600", {"gpu": ["NVIDIA"]}, "no"), ("GPU", "RX 6600", {"gpu": ["NVIDIA", "RX 6600"]}, "yes"),
+            ("GPU", "RTX 3080", {"gpu": ["RTX 3070", "RTX 3080"]}, "yes"), ("GPU", "RTX 3080", {"gpu": ["none"]}, "no"),
+            ("Power supply", "Corsair 550W", {"gpu": ["RTX 3080", "RTX 3060"]}, "yes"), ("Power supply", "Corsair 450W", {"gpu": "RTX 3080"}, "no"),
             ("Power supply", "(SOLD) 850W PSU", {}, "no"),
         ):
             self.assertEqual(specs.meets(self.row(kind, item), wants)[0], want, (kind, item, wants))

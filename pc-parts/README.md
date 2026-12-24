@@ -9,7 +9,7 @@ Shows second-hand PC parts from carbonite.co.za and helps you pick a build, for 
 Pick a part type and press Refresh to update only that type, or refresh all parts.
 Pages load at least 2 seconds apart, and only when you press Refresh.
 
-- Each section shows its 30 most recently active posts. Wanted, closed and "feeler" posts are left out.
+- Each section shows its 30 most recently active posts, if they were first posted less than 5 months ago. Wanted, closed and "feeler" posts are left out.
 - "Check" means the seller mentioned several amounts. "See post" means no price could be read.
 - The list is saved in `data.json`. So is your build. Delete that file to start over.
 - To run the tests: `python tests/test_reader.py` and `python tests/test_specs.py`
@@ -24,7 +24,7 @@ Pages load at least 2 seconds apart, and only when you press Refresh.
 ## Changing the app
 
 `Start with live reload.bat` opens the app at http://localhost:5173 and updates it as files are saved. It needs Node.js 22 or newer
-as well as Python. Don't use it together with the normal app, because both save to `data.json`.
+as well as Python.
 
 The page's source is in `ui`. After changing it, run `npm run build` there to update `index.html`, which the normal app uses.
 

@@ -7,7 +7,7 @@ export type Row = {
 export type Part = Row & { paid: number | null; now: number | null; listed: boolean }
 export type Note = { level: "problem" | "check" | "ok" | "todo"; text: string }
 export type Wants = {
-  socket?: string; gpu?: string; ddr?: number; ram_gb?: number; ram_speed?: number
+  socket?: string; gpu?: string[] | string; ddr?: number; ram_gb?: number; ram_speed?: number
   storage_kind?: string; storage_gb?: number; max?: Record<string, number | null>
 }
 export type Status = { running: boolean; step: string; done: number; total: number; pages: number; errors: string[] }
@@ -36,8 +36,8 @@ export function day(s: string) {
 }
 
 type Value = string | number | boolean
-// `least`: choosing a value also lets bigger ones through
-export type Facet = { key: string; name: string; show?: (v: Value) => string; least?: boolean }
+// `least`: choosing a value also lets bigger ones through. `many`: several can be chosen
+export type Facet = { key: string; name: string; show?: (v: Value) => string; least?: boolean; many?: boolean }
 const SIZES = ["ITX", "mATX", "ATX", "E-ATX"]
 const ddr = (v: Value) => "DDR" + v
 const size = (v: Value) => (Number(v) >= 1000 ? Number(v) / 1000 + " TB" : v + " GB")
@@ -47,7 +47,7 @@ export const FACETS: Record<string, Facet[]> = {
     { key: "size", name: "Size" }, { key: "chip", name: "Chipset" }],
   Memory: [{ key: "ddr", name: "Type", show: ddr }, { key: "speed", name: "Speed", show: (v) => v + " MHz", least: true },
     { key: "gb", name: "Total size", show: size, least: true }, { key: "form", name: "Made for" }],
-  GPU: [{ key: "model", name: "Model" }, { key: "brand", name: "Brand" },
+  GPU: [{ key: "model", name: "Model", many: true }, { key: "brand", name: "Brand", many: true },
     { key: "vram", name: "Graphics memory", show: size, least: true }],
   Storage: [{ key: "kind", name: "Type" }, { key: "gb", name: "Size", show: size, least: true }],
   "Power supply": [{ key: "watts", name: "Power", show: (v) => v + " W", least: true }],
@@ -64,11 +64,12 @@ export const sortValues = (key: string, vs: Value[]) => vs.sort((a, b) =>
   typeof a === "number" && typeof b === "number" ? a - b
     : key === "size" ? SIZES.indexOf(String(a)) - SIZES.indexOf(String(b))
       : String(a).localeCompare(String(b), undefined, { numeric: true }))
-export type Chosen = Record<string, string> // facet key -> JSON of the value, "null" for "Not stated"
+export type Chosen = Record<string, string> // facet key -> JSON of the value (a list for `many`), null for "Not stated"
 export const passes = (r: Row, chosen: Chosen) => (FACETS[r.type] || []).every(({ key, least }) => {
   if (!chosen[key]) return true
   const want = JSON.parse(chosen[key]), have = values(r, key)
-  return want === null ? !have.length : have.some((v) => (least ? v >= want : v === want))
+  return Array.isArray(want) ? have.some((v) => want.includes(v)) || (want.includes(null) && !have.length)
+    : want === null ? !have.length : have.some((v) => (least ? v >= want : v === want))
 })
 export const facts = (r: Row) => (FACETS[r.type] || []).flatMap(({ key, show = String }) => values(r, key).map((v) =>
   key === "graphics" ? (v ? "Built-in graphics" : "No built-in graphics")

@@ -69,7 +69,7 @@ export default function App() {
     </div></header>
 
     <main className="mx-auto max-w-[1480px] px-4 py-3">
-      <p className="text-sm text-muted-foreground">{checked ? `Last checked ${new Date(checked).toLocaleString()}` : "Not checked yet"}. Sold parts can stay listed until the seller closes the post.</p>
+      <p className="text-sm text-muted-foreground">{checked ? `Last checked ${new Date(checked).toLocaleString()}` : "Not checked yet"}. Only posts less than 5 months old. Sold parts can stay listed until the seller closes the post.</p>
       {running && status ? <div role="status" className="mt-2 space-y-1 text-sm"><p>Checking {status.step || "Carbonite"}. {plural(status.pages, "page")} loaded, a few seconds apart.</p>
         <Progress aria-label="Refresh progress" value={(100 * status.done) / (status.total || 1)} /></div> : null}
       <div role="alert" className="text-sm text-warn">{error ? <p className="mt-2">{error}</p> : null}

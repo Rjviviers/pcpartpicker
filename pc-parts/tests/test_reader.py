@@ -7,6 +7,13 @@ import reader
 
 
 class Prices(unittest.TestCase):
+    def test_only_recent_posts(self):
+        from datetime import date
+        for posted, today, want in (("2026-07-25T10:00:00+0200", (2026, 12, 24), True), ("2026-07-24T10:00:00+0200", (2026, 12, 24), False),
+                                    ("2026-10-01T10:00:00+0200", (2027, 2, 28), True), ("2026-09-30T10:00:00+0200", (2027, 2, 28), True),
+                                    ("2026-09-28T10:00:00+0200", (2027, 2, 28), False), ("", (2026, 12, 24), False)):
+            self.assertEqual(reader.recent(posted, date(*today)), want, posted)
+
     def test_formats(self):
         for text, want in {
             "R1500": 1500, "R8,700": 8700, "R149 999.00": 149999, "3000": 3000, "R4.4k": 4400,
