@@ -4,6 +4,10 @@ import { Amount, MultiPick, Notes, PartLink, Pick } from "@/components/shared"
 import { plural, rand, type Change, type Data, type Wants } from "@/lib/parts"
 
 const PLAN = ["CPU", "Motherboard", "Memory", "GPU", "Storage", "Power supply", "Case", "Cooling"]
+// what "Clear" resets for each part, besides its maximum price. CPU and motherboard share the socket.
+const OWN: Record<string, (keyof Wants)[]> = {
+  CPU: ["socket"], Motherboard: ["socket"], Memory: ["ddr", "ram_gb", "ram_speed"], GPU: ["gpu"], Storage: ["storage_kind", "storage_gb"],
+}
 const ONE_DDR: Record<string, number> = { AM4: 4, AM5: 5, LGA1851: 5, LGA1200: 4 }
 
 export function Dashboard({ data, change, want, seeAll }:
@@ -53,8 +57,10 @@ export function Dashboard({ data, change, want, seeAll }:
       const yes = rows.filter((r) => r.meets === "yes").length, ask = rows.filter((r) => r.meets === "check").length
       const mine = build.parts.filter((p) => p.type === type), pick = picks.find((r) => r.type === type)
       const none = type === "GPU" && wantedCards.includes("none")
+      const own = OWN[type] ?? [], anySet = wants.max?.[type] != null || own.some((k) => wants[k] !== undefined)
+      const clear = () => want({ ...Object.fromEntries(own.map((k) => [k, undefined])), max: { ...wants.max, [type]: null } })
       const known = mine.map((p) => p.paid ?? p.now).filter((x) => x !== null)
-      return <Card key={type} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-3.5 shadow-none lg:grid-cols-[120px_minmax(0,1fr)_auto_140px]">
+      return <Card key={type} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 p-3.5 shadow-none lg:grid-cols-[120px_minmax(0,1fr)_auto_200px]">
         <div><h3 className="font-semibold">{type}</h3>
           <p className="text-sm text-muted-foreground">{none ? "Not needed" : plural(yes, "match", "matches")}</p>
           {ask && !none ? <p className="text-sm text-warn">{ask} to check</p> : null}</div>
@@ -71,6 +77,7 @@ export function Dashboard({ data, change, want, seeAll }:
         <div className="col-span-2 flex justify-end gap-2 lg:col-span-1">
           {pick && !mine.length ? <Button size="sm" aria-label={`Add ${pick.item}`} onClick={() => change({ add: pick.key })}>Add</Button> : null}
           {none ? null : <Button size="sm" variant="outline" aria-label={`See all matches for ${type}`} onClick={() => seeAll(type)}>See all</Button>}
+          <Button size="sm" variant="outline" disabled={!anySet} aria-label={`Clear what I want for ${type}`} onClick={clear}>Clear</Button>
         </div>
       </Card>
     })}

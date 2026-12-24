@@ -18,6 +18,8 @@ export function Browse({ data, type, wanted, setWanted, chosen, setChosen, chang
     && !(noShops && isReseller(r)) && !(fits && r.clash.length) && !(wanted && r.meets === "no") && (!type || passes(r, chosen))
     && words.every((w) => `${r.item} ${r.title} ${r.condition} ${r.location}`.toLowerCase().includes(w)))
     .sort(sort === "new" ? (a, b) => b.posted.localeCompare(a.posted) : (a, b) => (a.price ?? 1e12) - (b.price ?? 1e12))
+  const anySet = !!(q || max || priced || noShops || fits || wanted || Object.values(chosen).some(Boolean))
+  const clear = () => { setQ(""); setMax(""); setPriced(false); setNoShops(false); setFits(false); setWanted(false); setChosen({}) }
   const tick = (label: string, on: boolean, set: (v: boolean) => void) =>
     <label className="flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={on} onCheckedChange={(v) => set(v === true)} />{label}</label>
 
@@ -47,11 +49,11 @@ export function Browse({ data, type, wanted, setWanted, chosen, setChosen, chang
               {chosen[key] && chosen[key] !== "null" && !found.some((v) => JSON.stringify(v) === chosen[key]) ? <option value={chosen[key]}>{show(JSON.parse(chosen[key]))} (0)</option> : null}
             </Pick></label>
         })}
-        <Button variant="outline" size="sm" onClick={() => setChosen({})}>Clear filters</Button>
       </div> : type ? null : <p className="border-t pt-3 text-sm text-muted-foreground">Pick a part type to filter by socket, speed, size and more.</p>}
-      <div className="flex flex-wrap gap-x-5 gap-y-2 border-t pt-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-3">
         {tick("Only what I want", wanted, setWanted)}{tick("Only with a price", priced, setPriced)}
         {tick("Hide resellers", noShops, setNoShops)}{tick("Hide parts that clash with my build", fits, setFits)}
+        <Button variant="outline" size="sm" className="ml-auto" disabled={!anySet} onClick={clear}>Clear {type || "all"} filters</Button>
       </div>
     </Card>
     {rows.map((r) => <PartCard key={r.key + r.price} row={r} showType={!type} wanted={wanted} added={data.build.parts.some((p) => p.key === r.key)} change={change} />)}
