@@ -12,7 +12,7 @@ Pages load at least 2 seconds apart, and only when you press Refresh.
 - Each section shows its 30 most recently active posts, if they were first posted less than 5 months ago. Wanted, closed and "feeler" posts are left out.
 - "Check" means the seller mentioned several amounts. "See post" means no price could be read.
 - The list is saved in `data.json`. So is your build. Delete that file to start over.
-- To run the tests: `python tests/test_reader.py` and `python tests/test_specs.py`
+- To run the tests: `python tests/test_reader.py`, `python tests/test_specs.py` and `python tests/test_share.py`
 
 ## Dashboard and filters
 
@@ -32,6 +32,7 @@ The page's source is in `ui`. After changing it, run `npm run build` there to up
 
 - Press Add next to a part. Adding a second CPU, graphics card, motherboard, power supply or case replaces the first.
 - Change a part's price if you agree a different one with the seller.
+- To share the build, save the share page and send the file, or copy the list as text. Both link to each advert and leave out your budget.
 - The fit checks read the seller's words, so confirm sockets and sizes with the seller before paying.
 - The power supply figure is a rough estimate with 30% headroom.
 - The app does not check cooler height, graphics card length or which drive slots a motherboard has.

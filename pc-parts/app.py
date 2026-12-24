@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import reader
+import share
 import specs
 
 HERE = Path(__file__).resolve().parent
@@ -205,6 +206,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, (HERE / "index.html").read_bytes(), "text/html")
         elif self.path == "/api/listings":
             self.reply(200, snapshot())
+        elif self.path == "/api/share":
+            self.reply(200, share.page(snapshot()["build"], list(reader.SECTIONS)).encode(), "text/html")
         elif self.path == "/api/status":
             with lock:
                 status = dict(state)

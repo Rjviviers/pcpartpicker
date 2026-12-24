@@ -4,3 +4,4 @@ data.json
 data.tmp
 *.zip
 node_modules/
+pc-build*.html
